@@ -1,0 +1,42 @@
+﻿    /**
+     * Approve an employee (IT approval).
+     */
+    public function approve(Employee $employee)
+    {
+        if ($employee->approval_status !== 'pending_it') {
+            return redirect()->route('it.employees.index')
+                ->with('error', 'Only pending IT employees can be approved.');
+        }
+
+        DB::beginTransaction();
+
+        try {
+            // Update employee approval status
+            $employee->update([
+                'approval_status' => 'approved',
+                'approved_by_it' => Auth::id(),
+                'approved_by_it_at' => now(),
+            ]);
+
+            // Update user approval status
+            $employee->user->update([
+                'approval_status' => 'approved',
+                'is_active' => true,
+                'activated_at' => now(),
+            ]);
+
+            // Update UserHierarchy to make it active
+            UserHierarchy::where('user_id', $employee->user_id)
+                ->update(['is_active' => true]);
+
+            DB::commit();
+
+            return redirect()->route('it.employees.index')
+                ->with('success', "Employee {$employee->employee_id} approved successfully! User account activated and visible in hierarchy dashboard.");
+
+        } catch (\Exception $e) {
+            DB::rollback();
+            return redirect()->route('it.employees.index')
+                ->with('error', 'Failed to approve employee: ' . $e->getMessage());
+        }
+    }
